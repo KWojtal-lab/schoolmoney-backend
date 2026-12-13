@@ -1,0 +1,6991 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SchoolMoney API",
+    "description": "Backend aplikacji **SchoolMoney** do zarządzania zbiórkami pieniędzy w klasach szkolnych.\n\n## Informacje ogólne\n\n* Wszystkie kwoty wyrażone są w **groszach** (`INTEGER`).\n* Daty przekazywane są jako **znaczniki czasu Uniksa** (sekundy).\n* Autoryzacja odbywa się nagłówkiem `Authorization: Bearer \u003Ctoken\u003E`; token zwracają endpointy rejestracji i logowania.\n* Odpowiedzi błędów zwracane są jako tekst z czytelnym komunikatem.\n\n## Role\n\n* `parent` – rodzic, zarządza swoimi dziećmi i wpłatami,\n* `treasurer` – Skarbnik klasy, tworzy klasy i zbiórki,\n* `admin` – administrator systemu (blokady, raporty, czat).\n",
+    "contact": {
+      "name": "SchoolMoney",
+      "email": "admin@schoolmoney.local"
+    },
+    "license": {
+      "name": "Projekt akademicki"
+    },
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Bieżący serwer"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Informacje o API",
+        "description": "Zwraca nazwę, wersję, walutę i listę głównych prefiksów endpointów.",
+        "operationId": "info_route",
+        "responses": {
+          "200": {
+            "description": "Informacje o API",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account": {
+      "get": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Lista rachunków",
+        "description": "Zwraca konta osobiste użytkownika oraz konta zbiórek, których jest autorem. Administrator widzi wszystkie konta.",
+        "operationId": "list_accounts",
+        "responses": {
+          "200": {
+            "description": "Lista rachunków",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBAccount"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/account/deposit": {
+      "post": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Wpłata na konto osobiste",
+        "description": "Symulowana wpłata z rachunku zewnętrznego, uzupełniająca saldo konta osobistego.",
+        "operationId": "deposit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepositRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Wpłata została zaksięgowana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna kwota",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/account/history": {
+      "get": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Historia portfela",
+        "description": "Zwraca historię operacji na koncie osobistym zalogowanego użytkownika (wpłaty z zewnątrz, przelewy, wpłaty na zbiórki, wypłaty i zwroty), wzbogaconą o dane drugiej strony i tytuł zbiórki.",
+        "operationId": "wallet_history",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maksymalna liczba operacji (1–200, domyślnie 50)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historia portfela",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Użytkownik nie ma konta osobistego",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/account/transfer": {
+      "post": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Przelew między rachunkami",
+        "description": "Wykonuje przelew między kontami. Brak `to_iban` oznacza wypłatę poza system (na domyślne konto zewnętrzne).",
+        "operationId": "transfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Przelew został wykonany",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna kwota, tytuł lub to samo konto",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do rachunku źródłowego",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/account/{iban}": {
+      "get": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Szczegóły rachunku",
+        "description": "Zwraca dane konta oraz ostatnie 100 przelewów.",
+        "operationId": "account_details",
+        "parameters": [
+          {
+            "name": "iban",
+            "in": "path",
+            "description": "Numer IBAN rachunku",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Szczegóły rachunku",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/account/{iban}/transfers": {
+      "get": {
+        "tags": [
+          "Rachunki"
+        ],
+        "summary": "Historia przelewów",
+        "description": "Zwraca przelewy rachunku, od najnowszych. Limit domyślnie 50.",
+        "operationId": "list_transfers",
+        "parameters": [
+          {
+            "name": "iban",
+            "in": "path",
+            "description": "Numer IBAN rachunku",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maksymalna liczba przelewów (1–200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista przelewów",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBTransfer"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/classes": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Lista wszystkich klas",
+        "operationId": "list_classes",
+        "responses": {
+          "200": {
+            "description": "Lista klas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBClass"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/classes/{id}/block": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Blokada klasy",
+        "operationId": "block_class",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Klasa została zablokowana"
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/classes/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Odblokowanie klasy",
+        "operationId": "unblock_class",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Klasa została odblokowana"
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/external-accounts": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Lista rachunków zewnętrznych",
+        "operationId": "list_external",
+        "responses": {
+          "200": {
+            "description": "Lista rachunków zewnętrznych",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Utworzenie rachunku zewnętrznego",
+        "operationId": "create_external",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewExternalAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Rachunek został utworzony",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna nazwa rachunku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/fundraisers": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Lista wszystkich zbiórek",
+        "operationId": "list_fundraisers",
+        "responses": {
+          "200": {
+            "description": "Lista zbiórek",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBFundraiser"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/fundraisers/{id}/block": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Blokada zbiórki",
+        "operationId": "block_fundraiser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Zbiórka została zablokowana"
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/fundraisers/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Odblokowanie zbiórki",
+        "operationId": "unblock_fundraiser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Zbiórka została odblokowana"
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/report": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Raport systemu",
+        "description": "Zbiorczy raport finansowy wszystkich klas i zbiórek.",
+        "operationId": "system_report",
+        "responses": {
+          "200": {
+            "description": "Raport systemu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/treasurers": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Lista Skarbników",
+        "operationId": "list_treasurers",
+        "responses": {
+          "200": {
+            "description": "Lista użytkowników z rolą Skarbnika",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Lista użytkowników",
+        "description": "Zwraca użytkowników z opcjonalnym filtrem roli i wyszukiwaniem po nazwisku/emailu.",
+        "operationId": "list_users",
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Filtr roli: parent, child, treasurer, admin",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fraza wyszukiwania",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Limit wyników (1–500)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Przesunięcie wyników",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista użytkowników",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/block": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Blokada użytkownika",
+        "operationId": "block_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator użytkownika",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Użytkownik został zablokowany"
+          },
+          "400": {
+            "description": "Próba zablokowania własnego konta",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono użytkownika",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/role": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Zmiana roli użytkownika",
+        "operationId": "set_role",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator użytkownika",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Rola została zmieniona"
+          },
+          "400": {
+            "description": "Nieznana rola",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono użytkownika",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/unblock": {
+      "post": {
+        "tags": [
+          "Administracja"
+        ],
+        "summary": "Odblokowanie użytkownika",
+        "operationId": "unblock_user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator użytkownika",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Użytkownik został odblokowany"
+          },
+          "400": {
+            "description": "Próba odblokowania własnego konta",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień administratora",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono użytkownika",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/chat/class/{id}": {
+      "get": {
+        "tags": [
+          "Czat"
+        ],
+        "summary": "Historia czatu klasowego",
+        "description": "Zwraca wiadomości klasy, opcjonalnie tylko nowsze niż `after_id`. Limit domyślnie 100.",
+        "operationId": "class_messages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "description": "Zwróć wiadomości o identyfikatorze większym niż podany",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maksymalna liczba wiadomości (1–200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista wiadomości",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBChatMessage"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Czat"
+        ],
+        "summary": "Wysłanie wiadomości na czat klasowy",
+        "operationId": "send_class_message",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Wiadomość została wysłana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pusta lub zbyt długa wiadomość",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/chat/direct/{user_id}": {
+      "get": {
+        "tags": [
+          "Czat"
+        ],
+        "summary": "Historia wiadomości prywatnych",
+        "description": "Zwraca rozmowę z użytkownikiem i oznacza jego wiadomości jako przeczytane.",
+        "operationId": "direct_messages",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Identyfikator rozmówcy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "description": "Zwróć wiadomości o identyfikatorze większym niż podany",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maksymalna liczba wiadomości (1–200)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista wiadomości",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBChatMessage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rozmówca jest kontem dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak wspólnej klasy z rozmówcą",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Czat"
+        ],
+        "summary": "Wysłanie wiadomości prywatnej",
+        "description": "Wymaga wspólnej klasy z rozmówcą (lub uprawnień administratora).",
+        "operationId": "send_direct_message",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Identyfikator rozmówcy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Wiadomość została wysłana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pusta lub zbyt długa wiadomość",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak wspólnej klasy z rozmówcą",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/chat/read": {
+      "post": {
+        "tags": [
+          "Czat"
+        ],
+        "summary": "Oznaczenie wiadomości jako przeczytane",
+        "description": "Bez parametru `user_id` oznacza jako przeczytane wszystkie wiadomości prywatne.",
+        "operationId": "mark_read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Wiadomości zostały oznaczone jako przeczytane"
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Lista klas użytkownika",
+        "description": "Zwraca klasy, w których użytkownik jest Skarbnikiem, oraz klasy jego dzieci.",
+        "operationId": "list_classes",
+        "responses": {
+          "200": {
+            "description": "Lista klas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBClass"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Utworzenie klasy",
+        "description": "Tworzy nową klasę i przypisuje jej twórcę jako Skarbnika. Jeśli szkoła o podanej nazwie nie istnieje, zostaje utworzona.",
+        "operationId": "create_class",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewClass"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Klasa została utworzona",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBClass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna nazwa klasy lub szkoły",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Użytkownik nie jest osobą dorosłą",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/join": {
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Dołączenie dziecka do klasy",
+        "description": "Przypisuje dziecko do klasy na podstawie kodu dostępu lub tokenu zaproszenia. Dziecko otrzymuje status `pending` i wymaga zatwierdzenia przez Skarbnika. Można wskazać istniejące dziecko (`child_id`) albo utworzyć nowe (`child`).",
+        "operationId": "join_class",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinClass"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Dziecko zostało przypisane do klasy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane dziecka lub brak dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono kodu klasy lub dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Dziecko jest już przypisane do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Szczegóły klasy",
+        "description": "Zwraca klasę wraz z danymi szkoły, Skarbnikiem i listą dzieci.",
+        "operationId": "class_details",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Szczegóły klasy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Zmiana nazwy klasy",
+        "description": "Dostępne wyłącznie dla Skarbnika klasy.",
+        "operationId": "update_class",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClass"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zaktualizowana klasa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBClass"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Brak lub niepoprawna nazwa klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Usunięcie klasy",
+        "description": "Dostępne wyłącznie dla Skarbnika klasy.",
+        "operationId": "delete_class",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Klasa została usunięta"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/children": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Lista dzieci w klasie",
+        "operationId": "list_children",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista dzieci",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Dodanie dziecka do klasy",
+        "description": "Skarbnik dodaje dziecko innego rodzica do klasy na podstawie adresu email rodzica. Dziecko otrzymuje status `active`. Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "add_member",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Dziecko zostało dodane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dziecko nie należy do wskazanego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy, rodzica lub dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Dziecko jest już przypisane do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/children/{child_id}": {
+      "delete": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Usunięcie dziecka z klasy",
+        "description": "Może wykonać Skarbnik klasy, rodzic dziecka lub administrator.",
+        "operationId": "remove_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "child_id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dziecko zostało usunięte z klasy"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dziecko nie należy do tej klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/children/{child_id}/approve": {
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Zatwierdzenie dziecka",
+        "description": "Zmienia status przypisania dziecka z `pending` na `active`. Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "approve_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "child_id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dziecko zostało zatwierdzone"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy lub dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/children/{child_id}/reject": {
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Odrzucenie dziecka",
+        "description": "Usuwa dziecko z klasy. Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "reject_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "child_id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dziecko zostało odrzucone"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dziecko nie należy do tej klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/code": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Pobranie kodu dostępu",
+        "description": "Zwraca aktualny kod dostępu do klasy. Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "get_code",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kod dostępu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessCodeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Wygenerowanie nowego kodu dostępu",
+        "description": "Unieważnia dotychczasowy kod i zwraca nowy. Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "regenerate_code",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nowy kod dostępu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessCodeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/invites": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Lista zaproszeń",
+        "operationId": "list_invites",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista zaproszeń",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBClassInvite"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Utworzenie zaproszenia",
+        "description": "Tworzy zaproszenie do klasy. Opcjonalnie można podać adres email rodzica oraz liczbę dni ważności (1–365). Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "create_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Zaproszenie zostało utworzone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBClassInvite"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/invites/{invite_id}": {
+      "delete": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Usunięcie zaproszenia",
+        "operationId": "delete_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "invite_id",
+            "in": "path",
+            "description": "Identyfikator zaproszenia",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Zaproszenie zostało usunięte"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zaproszenia",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/parents": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Lista rodziców w klasie",
+        "description": "Zwraca unikalną listę rodziców dzieci należących do klasy (potrzebną m.in. do czatu).",
+        "operationId": "list_parents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista rodziców",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/class/{id}/search-parents": {
+      "get": {
+        "tags": [
+          "Klasy"
+        ],
+        "summary": "Wyszukiwanie rodziców",
+        "description": "Wyszukuje konta rodziców po fragmencie adresu email (minimum 3 znaki). Dostępne wyłącznie dla Skarbnika.",
+        "operationId": "search_parents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Fragment adresu email (min. 3 znaki)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Znalezieni rodzice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Zapytanie jest zbyt krótkie",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Lista zbiórek",
+        "description": "Bez parametru `class_id` zwraca wszystkie zbiórki dostępne dla użytkownika; z parametrem – zbiórki wskazanej klasy.",
+        "operationId": "list_fundraisers",
+        "parameters": [
+          {
+            "name": "class_id",
+            "in": "query",
+            "description": "Filtruj po identyfikatorze klasy",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista zbiórek",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBFundraiser"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Utworzenie zbiórki",
+        "description": "Tworzy zbiórkę w klasie i zakłada dedykowane konto bankowe. Dostępne wyłącznie dla Skarbnika klasy. Logo przekazywane jest jako tekst Base64.",
+        "operationId": "create_fundraiser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFundraiser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Zbiórka została utworzona",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Szczegóły zbiórki",
+        "description": "Zwraca pełne dane zbiórki: postęp dzieci, wpłaty, wypłaty, faktury i saldo konta.",
+        "operationId": "fundraiser_details",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Szczegóły zbiórki",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundraiserDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Edycja zbiórki",
+        "description": "Aktualizuje wybrane pola zbiórki. Dostępne wyłącznie dla autora zbiórki. Logo przekazywane jest jako tekst Base64.",
+        "operationId": "update_fundraiser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundraiser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zaktualizowana zbiórka",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Usunięcie zbiórki",
+        "description": "Usuwa zbiórkę. Nie można usunąć zbiórki, na której konta pozostały środki.",
+        "operationId": "delete_fundraiser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Zbiórka została usunięta"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Na zbiórce znajdują się środki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/close": {
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Zamknięcie zbiórki",
+        "description": "Zamyka zbiórkę i zwraca proporcjonalnie nadwyżkę wpłat rodzicom (lub autorowi, jeśli nie było wpłat).",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zbiórka została zamknięta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiser"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Zbiórka jest już zamknięta",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/deposit": {
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Zasilenie zbiórki",
+        "description": "Skarbnik przelewa środki z konta osobistego (lub wskazanego IBAN) na konto zbiórki.",
+        "operationId": "deposit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundraiserDepositRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Środki zostały przelane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna kwota",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki lub konta",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/deposits": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Historia zasileń zbiórki",
+        "description": "Zwraca wpłaty Skarbnika/autora na konto zbiórki (nie wpłaty rodziców i nie wypłaty).",
+        "operationId": "list_deposits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista zasileń",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBFundraiserDeposit"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/invoices": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Lista faktur",
+        "operationId": "list_invoices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista faktur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBFundraiserInvoice"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Dodanie faktury",
+        "description": "Dodaje fakturę/rachunek do zbiórki. Załącznik przekazywany jest jako tekst Base64.",
+        "operationId": "add_invoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInvoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Faktura została dodana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiserInvoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane faktury",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Załącznik jest za duży",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/invoices/{invoice_id}": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Szczegóły faktury",
+        "operationId": "get_invoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "description": "Identyfikator faktury",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dane faktury",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiserInvoice"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono faktury",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Usunięcie faktury",
+        "operationId": "delete_invoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "description": "Identyfikator faktury",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Faktura została usunięta"
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono faktury",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/invoices/{invoice_id}/file": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Pobranie pliku faktury",
+        "operationId": "invoice_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "description": "Identyfikator faktury",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plik faktury",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono faktury lub pliku",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/logo": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Pobranie logo zbiórki",
+        "operationId": "get_logo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Obraz logo",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Zbiórka nie ma logo",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Ustawienie logo zbiórki",
+        "description": "Przyjmuje surowe bajty obrazu (PNG/JPEG/GIF) lub tekst Base64. Maks. 4 MB.",
+        "operationId": "set_logo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Surowe bajty obrazu lub tekst Base64",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Logo zostało zapisane"
+          },
+          "400": {
+            "description": "Niepoprawne dane obrazu",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Logo jest za duże",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/pay": {
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Wpłata na zbiórkę",
+        "description": "Rejestruje wpłatę za dziecko. Brak kwoty oznacza dopłatę pozostałej części. Wymaga członkostwa w klasie lub uprawnień administratora.",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Wpłata została zarejestrowana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane wpłaty",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki lub dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Zbiórka jest już w pełni opłacona",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/payments": {
+      "get": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Lista wpłat",
+        "operationId": "list_payments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista wpłat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/fundraiser/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "Zbiórki"
+        ],
+        "summary": "Wypłata środków ze zbiórki",
+        "description": "Przelewa środki z konta zbiórki na konto osobiste Skarbnika (lub wskazany IBAN).",
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Wypłata została wykonana",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBFundraiserWithdrawal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawna kwota lub brak środków",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak uprawnień",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki lub konta",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/report/child/{id}": {
+      "get": {
+        "tags": [
+          "Raporty"
+        ],
+        "summary": "Raport dziecka",
+        "description": "Zwraca listę zbiórek klasy dziecka wraz z wpłaconymi i oczekiwanymi kwotami. Dostęp dla rodzica dziecka, Skarbnika klasy oraz administratora.",
+        "operationId": "child_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raport dziecka",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChildReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/report/class/{id}": {
+      "get": {
+        "tags": [
+          "Raporty"
+        ],
+        "summary": "Raport klasy",
+        "description": "Zbiorczy raport finansowy klasy ze wszystkimi zbiórkami i postępem dzieci.",
+        "operationId": "class_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator klasy",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raport klasy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/report/fundraiser/{id}": {
+      "get": {
+        "tags": [
+          "Raporty"
+        ],
+        "summary": "Raport zbiórki",
+        "description": "Zwraca te same dane co szczegóły zbiórki, w formie raportu finansowego.",
+        "operationId": "fundraiser_report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator zbiórki",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raport zbiórki",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundraiserDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Brak dostępu do zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zbiórki",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user": {
+      "get": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Profil zalogowanego użytkownika",
+        "operationId": "get_current_user",
+        "responses": {
+          "200": {
+            "description": "Dane zalogowanego użytkownika",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Konto zablokowane",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Edycja profilu",
+        "description": "Aktualizuje wybrane pola profilu. Avatar przekazywany jest jako tekst Base64.",
+        "operationId": "update_current_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zaktualizowany profil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Konto zablokowane",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Adres email jest już zajęty",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Rejestracja konta rodzica",
+        "description": "Tworzy konto dorosłego użytkownika (rodzica) i zwraca token JWT. Opcjonalny parametr `invite` (token zaproszenia) przypisuje konto do klasy.",
+        "operationId": "register_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Konto zostało utworzone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane wejściowe",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Adres email jest już zajęty",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Usunięcie konta",
+        "description": "Trwale usuwa konto zalogowanego użytkownika wraz z powiązanymi danymi.",
+        "operationId": "delete_current_user",
+        "responses": {
+          "204": {
+            "description": "Konto zostało usunięte"
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user/avatar": {
+      "get": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Pobranie avatara",
+        "operationId": "get_avatar",
+        "responses": {
+          "200": {
+            "description": "Obraz avatara",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Użytkownik nie ma avatara",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Ustawienie avatara",
+        "description": "Przyjmuje surowe bajty obrazu (PNG/JPEG/GIF/WebP) lub tekst Base64.",
+        "operationId": "set_avatar",
+        "requestBody": {
+          "description": "Surowe bajty obrazu lub tekst Base64",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Avatar został zapisany"
+          },
+          "400": {
+            "description": "Niepoprawne dane avatara",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Avatar jest za duży",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user/children": {
+      "get": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Lista dzieci",
+        "operationId": "list_children",
+        "responses": {
+          "200": {
+            "description": "Lista dzieci rodzica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DBUser"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Brak lub niepoprawny token",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Dodanie dziecka",
+        "description": "Tworzy profil dziecka. Opcjonalny `class_code` (kod klasy lub token zaproszenia) od razu przypisuje dziecko do klasy ze statusem `pending`.",
+        "operationId": "add_child",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewChild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Dziecko zostało dodane",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono klasy o podanym kodzie",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user/children/{id}": {
+      "get": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Szczegóły dziecka",
+        "operationId": "get_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dane dziecka",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dziecko należy do innego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Edycja dziecka",
+        "operationId": "update_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChild"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zaktualizowane dane dziecka",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DBUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Niepoprawne dane",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dziecko należy do innego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Usunięcie dziecka",
+        "operationId": "delete_child",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dziecko zostało usunięte"
+          },
+          "403": {
+            "description": "Dziecko należy do innego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono dziecka",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user/children/{id}/avatar": {
+      "get": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Pobranie avatara dziecka",
+        "operationId": "get_child_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Obraz avatara",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dziecko należy do innego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dziecko nie ma avatara",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Ustawienie avatara dziecka",
+        "description": "Przyjmuje surowe bajty obrazu lub tekst Base64.",
+        "operationId": "set_child_avatar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identyfikator dziecka",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Surowe bajty obrazu lub tekst Base64",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Avatar został zapisany"
+          },
+          "400": {
+            "description": "Niepoprawne dane avatara",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dziecko należy do innego rodzica",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Avatar jest za duży",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/user/login": {
+      "post": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Logowanie",
+        "description": "Weryfikuje adres email i hasło, zwraca dane użytkownika oraz token JWT.",
+        "operationId": "login_user",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zalogowano pomyślnie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Niepoprawne dane logowania lub konto zablokowane",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/password": {
+      "put": {
+        "tags": [
+          "Użytkownicy"
+        ],
+        "summary": "Zmiana hasła",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Hasło zostało zmienione"
+          },
+          "400": {
+            "description": "Nowe hasło nie spełnia wymagań",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Niepoprawne obecne hasło",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccessCodeResponse": {
+        "type": "object",
+        "description": "Kod dostępu do klasy.",
+        "required": [
+          "access_code"
+        ],
+        "properties": {
+          "access_code": {
+            "type": "string",
+            "description": "Aktualny kod dostępu."
+          }
+        }
+      },
+      "AccountDetails": {
+        "type": "object",
+        "description": "Szczegóły rachunku wraz z historią przelewów.",
+        "required": [
+          "account",
+          "transfers"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/DBAccount",
+            "description": "Dane rachunku."
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBTransfer"
+            },
+            "description": "Przelewy rachunku."
+          }
+        }
+      },
+      "AddMember": {
+        "type": "object",
+        "description": "Dane dziecka dodawanego do klasy.",
+        "required": [
+          "email",
+          "child_id"
+        ],
+        "properties": {
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator dziecka."
+          },
+          "email": {
+            "type": "string",
+            "description": "Adres email rodzica dziecka."
+          }
+        }
+      },
+      "ChangePassword": {
+        "type": "object",
+        "description": "Dane zmiany hasła.",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "description": "Obecne hasło."
+          },
+          "new_password": {
+            "type": "string",
+            "description": "Nowe hasło."
+          }
+        }
+      },
+      "ChildFundraiserEntry": {
+        "type": "object",
+        "description": "Udział dziecka w jednej zbiórce.",
+        "required": [
+          "fundraiser_id",
+          "title",
+          "status",
+          "amount_per_child",
+          "paid",
+          "remaining"
+        ],
+        "properties": {
+          "amount_per_child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Wymagana kwota na dziecko w groszach."
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Wpłacona kwota w groszach."
+          },
+          "remaining": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota pozostała w groszach."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status zbiórki."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł zbiórki."
+          }
+        }
+      },
+      "ChildProgress": {
+        "type": "object",
+        "description": "Postęp dziecka w zbiórce.",
+        "required": [
+          "child_id",
+          "child_name",
+          "paid",
+          "collected",
+          "remaining",
+          "fully_paid"
+        ],
+        "properties": {
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator dziecka."
+          },
+          "child_name": {
+            "type": "string",
+            "description": "Imię i nazwisko dziecka."
+          },
+          "collected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota zebrana na dziecko w groszach."
+          },
+          "fully_paid": {
+            "type": "boolean",
+            "description": "Czy dziecko ma opłaconą całą zbiórkę."
+          },
+          "paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota wpłacona za dziecko w groszach."
+          },
+          "remaining": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota pozostała do wpłaty w groszach."
+          }
+        }
+      },
+      "ChildReport": {
+        "type": "object",
+        "description": "Raport dziecka.",
+        "required": [
+          "child",
+          "fundraisers",
+          "total_paid",
+          "total_expected"
+        ],
+        "properties": {
+          "child": {
+            "$ref": "#/components/schemas/DBUser",
+            "description": "Dane dziecka."
+          },
+          "class": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DBClass",
+                "description": "Klasa dziecka (pusta, jeśli nie przypisano)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fundraisers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChildFundraiserEntry"
+            },
+            "description": "Zbiórki klasy z udziałem dziecka."
+          },
+          "total_expected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie oczekiwana kwota w groszach."
+          },
+          "total_paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wpłacona kwota w groszach."
+          }
+        }
+      },
+      "ClassChildProgress": {
+        "type": "object",
+        "description": "Postęp dziecka w raporcie klasy.",
+        "required": [
+          "child_id",
+          "child_name",
+          "paid",
+          "expected",
+          "remaining"
+        ],
+        "properties": {
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator dziecka."
+          },
+          "child_name": {
+            "type": "string",
+            "description": "Imię i nazwisko dziecka."
+          },
+          "expected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Oczekiwana kwota w groszach."
+          },
+          "paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Wpłacona kwota w groszach."
+          },
+          "remaining": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota pozostała w groszach."
+          }
+        }
+      },
+      "ClassDetails": {
+        "type": "object",
+        "description": "Szczegóły klasy.",
+        "required": [
+          "class",
+          "school",
+          "treasurer",
+          "children"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBUser"
+            },
+            "description": "Dzieci należące do klasy."
+          },
+          "class": {
+            "$ref": "#/components/schemas/DBClass",
+            "description": "Dane klasy."
+          },
+          "school": {
+            "$ref": "#/components/schemas/DBSchool",
+            "description": "Dane szkoły."
+          },
+          "treasurer": {
+            "$ref": "#/components/schemas/DBUser",
+            "description": "Skarbnik klasy."
+          }
+        }
+      },
+      "ClassReport": {
+        "type": "object",
+        "description": "Raport klasy.",
+        "required": [
+          "class",
+          "children_count",
+          "fundraisers",
+          "children",
+          "total_paid",
+          "total_expected",
+          "total_withdrawn",
+          "total_balance"
+        ],
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassChildProgress"
+            },
+            "description": "Postęp dzieci."
+          },
+          "children_count": {
+            "type": "integer",
+            "description": "Liczba dzieci w klasie.",
+            "minimum": 0
+          },
+          "class": {
+            "$ref": "#/components/schemas/DBClass",
+            "description": "Dane klasy."
+          },
+          "fundraisers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundraiserSummary"
+            },
+            "description": "Podsumowania zbiórek."
+          },
+          "total_balance": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łączne saldo kont zbiórek w groszach."
+          },
+          "total_expected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie oczekiwana kwota w groszach."
+          },
+          "total_paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wpłacona kwota w groszach."
+          },
+          "total_withdrawn": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wypłacona kwota w groszach."
+          }
+        }
+      },
+      "DBAccount": {
+        "type": "object",
+        "description": "Wirtualne konto bankowe w systemie.",
+        "required": [
+          "id",
+          "iban",
+          "kind",
+          "label",
+          "balance",
+          "blocked",
+          "created_at"
+        ],
+        "properties": {
+          "balance": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Saldo w groszach."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Czy konto zostało zablokowane."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data utworzenia (znacznik czasu Uniksa)."
+          },
+          "iban": {
+            "type": "string",
+            "description": "Fikcyjny, unikalny numer IBAN."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator konta."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Rodzaj konta: `personal`, `collection` lub `external`."
+          },
+          "label": {
+            "type": "string",
+            "description": "Opis konta."
+          },
+          "owner_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Właściciel konta (dla kont osobistych)."
+          }
+        }
+      },
+      "DBChatMessage": {
+        "type": "object",
+        "description": "Wiadomość czatu klasowego lub prywatnego.",
+        "required": [
+          "id",
+          "sender_id",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Treść wiadomości."
+          },
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator klasy (dla czatu klasowego)."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data wysłania (znacznik czasu Uniksa)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator wiadomości."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Data przeczytania (znacznik czasu Uniksa)."
+          },
+          "recipient_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Odbiorca (dla wiadomości prywatnych)."
+          },
+          "sender_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Nadawca wiadomości."
+          }
+        }
+      },
+      "DBClass": {
+        "type": "object",
+        "description": "Klasa szkolna wraz z kodem dostępu i identyfikatorem Skarbnika.",
+        "required": [
+          "id",
+          "name",
+          "school_id",
+          "treasurer_id",
+          "access_code",
+          "blocked",
+          "created_at"
+        ],
+        "properties": {
+          "access_code": {
+            "type": "string",
+            "description": "Kod dostępu przekazywany rodzicom."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Czy klasa została zablokowana przez administratora."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data utworzenia (znacznik czasu Uniksa)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator klasy."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nazwa klasy, np. `3A`."
+          },
+          "school_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator szkoły."
+          },
+          "treasurer_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator użytkownika będącego Skarbnikiem klasy."
+          }
+        }
+      },
+      "DBClassInvite": {
+        "type": "object",
+        "description": "Link zapraszający do rejestracji w klasie.",
+        "required": [
+          "id",
+          "class_id",
+          "created_by",
+          "token",
+          "created_at"
+        ],
+        "properties": {
+          "class_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator klasy."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data utworzenia (znacznik czasu Uniksa)."
+          },
+          "created_by": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Użytkownik, który utworzył zaproszenie."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcjonalny adres email zapraszanego rodzica."
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Data wygaśnięcia zaproszenia (znacznik czasu Uniksa)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zaproszenia."
+          },
+          "token": {
+            "type": "string",
+            "description": "Token zaproszenia (używany w linku)."
+          },
+          "used_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Użytkownik, który wykorzystał zaproszenie."
+          }
+        }
+      },
+      "DBFundraiser": {
+        "type": "object",
+        "description": "Zbiórka pieniędzy w ramach klasy.",
+        "required": [
+          "id",
+          "class_id",
+          "author_id",
+          "account_id",
+          "title",
+          "goal",
+          "amount_per_child",
+          "starts_at",
+          "ends_at",
+          "status",
+          "blocked",
+          "created_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Konto zbiórki (IBAN)."
+          },
+          "amount_per_child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota, którą musi zapłacić każde dziecko (w groszach)."
+          },
+          "author_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Autor zbiórki."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Czy zbiórka została zablokowana przez administratora."
+          },
+          "class_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator klasy."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data utworzenia (znacznik czasu Uniksa)."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Krótki opis."
+          },
+          "ends_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data zakończenia (znacznik czasu Uniksa)."
+          },
+          "goal": {
+            "type": "string",
+            "description": "Opisowy cel zbiórki."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "starts_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data rozpoczęcia (znacznik czasu Uniksa)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status: `active` lub `closed`."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł zbiórki."
+          }
+        }
+      },
+      "DBFundraiserDeposit": {
+        "type": "object",
+        "description": "Zasilenie konta zbiórki przez Skarbnika (autora zbiórki).",
+        "required": [
+          "id",
+          "fundraiser_id",
+          "author_id",
+          "amount",
+          "title",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota zasilenia w groszach."
+          },
+          "author_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Autor zasilenia."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data zasilenia (znacznik czasu Uniksa)."
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zasilenia."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł przelewu."
+          },
+          "transfer_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Powiązany przelew."
+          }
+        }
+      },
+      "DBFundraiserInvoice": {
+        "type": "object",
+        "description": "Faktura/rachunek za zakupy w ramach zbiórki.",
+        "required": [
+          "id",
+          "fundraiser_id",
+          "uploaded_by",
+          "title",
+          "amount",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data dodania (znacznik czasu Uniksa)."
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nazwa pliku załącznika."
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator faktury."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł faktury."
+          },
+          "uploaded_by": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Użytkownik, który dodał fakturę."
+          }
+        }
+      },
+      "DBFundraiserPayment": {
+        "type": "object",
+        "description": "Wpłata na zbiórkę.",
+        "required": [
+          "id",
+          "fundraiser_id",
+          "child_id",
+          "payer_id",
+          "amount",
+          "refunded",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota wpłaty w groszach."
+          },
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dziecko, za które dokonano wpłaty."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data wpłaty (znacznik czasu Uniksa)."
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator wpłaty."
+          },
+          "payer_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rodzic, który wykonał wpłatę."
+          },
+          "refunded": {
+            "type": "boolean",
+            "description": "Czy wpłata została już zwrócona (po zamknięciu zbiórki)."
+          },
+          "transfer_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Powiązany przelew."
+          }
+        }
+      },
+      "DBFundraiserWithdrawal": {
+        "type": "object",
+        "description": "Wypłata środków ze zbiórki.",
+        "required": [
+          "id",
+          "fundraiser_id",
+          "author_id",
+          "to_account_id",
+          "amount",
+          "title",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota wypłaty w groszach."
+          },
+          "author_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Autor wypłaty."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data wypłaty (znacznik czasu Uniksa)."
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator wypłaty."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł wypłaty."
+          },
+          "to_account_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Konto, na które wypłacono środki."
+          },
+          "transfer_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Powiązany przelew."
+          }
+        }
+      },
+      "DBSchool": {
+        "type": "object",
+        "description": "Szkoła, do której należą klasy.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Adres szkoły."
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Miejscowość."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator szkoły."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nazwa szkoły."
+          }
+        }
+      },
+      "DBTransfer": {
+        "type": "object",
+        "description": "Pojedynczy przelew między kontami.",
+        "required": [
+          "id",
+          "amount",
+          "title",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data wykonania (znacznik czasu Uniksa)."
+          },
+          "from_account_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Konto źródłowe."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator przelewu."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł przelewu."
+          },
+          "to_account_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Konto docelowe."
+          }
+        }
+      },
+      "DBUser": {
+        "type": "object",
+        "description": "Użytkownik systemu. Dzieci są również przechowywane w tej tabeli\n(rola `child`) i wskazują na swojego rodzica kolumną `parent`.",
+        "required": [
+          "id",
+          "first_name",
+          "last_name",
+          "date_of_birth",
+          "role",
+          "blocked"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "boolean",
+            "description": "Czy konto zostało zablokowane przez administratora."
+          },
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator klasy, do której przypisane jest dziecko."
+          },
+          "class_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Status przypisania do klasy: `pending` lub `active`."
+          },
+          "date_of_birth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data urodzenia jako znacznik czasu Uniksa (sekundy)."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Adres email (dla dzieci pole puste)."
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Imię."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator użytkownika."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Nazwisko."
+          },
+          "parent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator rodzica (tylko dla dzieci)."
+          },
+          "role": {
+            "type": "string",
+            "description": "Rola: `parent`, `child`, `treasurer` lub `admin`."
+          }
+        }
+      },
+      "DBWalletEntry": {
+        "type": "object",
+        "description": "Pozycja historii portfela (konta osobistego).",
+        "required": [
+          "transfer_id",
+          "direction",
+          "amount",
+          "title",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach (zawsze dodatnia)."
+          },
+          "counterparty_iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IBAN drugiej strony."
+          },
+          "counterparty_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rodzaj konta drugiej strony: `personal`, `collection` lub `external`."
+          },
+          "counterparty_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nazwa drugiej strony."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data operacji (znacznik czasu Uniksa)."
+          },
+          "direction": {
+            "type": "string",
+            "description": "Kierunek operacji względem portfela: `in` (wpływa) lub `out` (wypływa)."
+          },
+          "fundraiser_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator zbiórki, jeśli drugą stroną jest konto zbiórki."
+          },
+          "fundraiser_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tytuł zbiórki, jeśli drugą stroną jest konto zbiórki."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł operacji."
+          },
+          "transfer_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator przelewu."
+          }
+        }
+      },
+      "DepositRequest": {
+        "type": "object",
+        "description": "Dane wpłaty.",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota wpłaty w groszach."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcjonalny tytuł wpłaty."
+          }
+        }
+      },
+      "DepositResponse": {
+        "type": "object",
+        "description": "Potwierdzenie zasilenia zbiórki.",
+        "required": [
+          "deposit_id"
+        ],
+        "properties": {
+          "deposit_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zasilenia w historii."
+          },
+          "transfer_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator przelewu."
+          }
+        }
+      },
+      "FundraiserDepositRequest": {
+        "type": "object",
+        "description": "Dane zasilenia zbiórki.",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach."
+          },
+          "from_iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IBAN konta źródłowego (puste = konto osobiste Skarbnika)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tytuł przelewu."
+          }
+        }
+      },
+      "FundraiserDetails": {
+        "type": "object",
+        "description": "Pełne szczegóły zbiórki.",
+        "required": [
+          "fundraiser",
+          "account",
+          "class",
+          "payments",
+          "deposits",
+          "withdrawals",
+          "invoices",
+          "children",
+          "my_children",
+          "expected_total",
+          "total_paid",
+          "total_collected",
+          "total_withdrawn",
+          "balance",
+          "children_count",
+          "fully_paid_children"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/DBAccount",
+            "description": "Konto zbiórki."
+          },
+          "balance": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Saldo konta zbiórki w groszach."
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChildProgress"
+            },
+            "description": "Postęp wszystkich dzieci."
+          },
+          "children_count": {
+            "type": "integer",
+            "description": "Liczba dzieci w klasie.",
+            "minimum": 0
+          },
+          "class": {
+            "$ref": "#/components/schemas/DBClass",
+            "description": "Klasa, do której należy zbiórka."
+          },
+          "deposits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBFundraiserDeposit"
+            },
+            "description": "Lista zasileń zbiórki."
+          },
+          "expected_total": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Oczekiwana łączna kwota w groszach."
+          },
+          "fully_paid_children": {
+            "type": "integer",
+            "description": "Liczba dzieci z pełną wpłatą.",
+            "minimum": 0
+          },
+          "fundraiser": {
+            "$ref": "#/components/schemas/DBFundraiser",
+            "description": "Dane zbiórki."
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBFundraiserInvoice"
+            },
+            "description": "Lista faktur."
+          },
+          "my_children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChildProgress"
+            },
+            "description": "Postęp dzieci zalogowanego użytkownika."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentView"
+            },
+            "description": "Lista wpłat."
+          },
+          "total_collected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie zebrana kwota w groszach."
+          },
+          "total_paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wpłacona kwota w groszach."
+          },
+          "total_withdrawn": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wypłacona kwota w groszach."
+          },
+          "withdrawals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBFundraiserWithdrawal"
+            },
+            "description": "Lista wypłat."
+          }
+        }
+      },
+      "FundraiserSummary": {
+        "type": "object",
+        "description": "Podsumowanie zbiórki w raporcie klasy.",
+        "required": [
+          "fundraiser_id",
+          "title",
+          "status",
+          "blocked",
+          "amount_per_child",
+          "expected_total",
+          "total_paid",
+          "total_withdrawn",
+          "balance",
+          "children_count",
+          "fully_paid_children",
+          "iban"
+        ],
+        "properties": {
+          "amount_per_child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Wymagana kwota na dziecko w groszach."
+          },
+          "balance": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Saldo konta zbiórki w groszach."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Czy zbiórka została zablokowana."
+          },
+          "children_count": {
+            "type": "integer",
+            "description": "Liczba dzieci w klasie.",
+            "minimum": 0
+          },
+          "expected_total": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Oczekiwana łączna kwota w groszach."
+          },
+          "fully_paid_children": {
+            "type": "integer",
+            "description": "Liczba dzieci z pełną wpłatą.",
+            "minimum": 0
+          },
+          "fundraiser_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator zbiórki."
+          },
+          "iban": {
+            "type": "string",
+            "description": "IBAN konta zbiórki."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status zbiórki."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł zbiórki."
+          },
+          "total_paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wpłacona kwota w groszach."
+          },
+          "total_withdrawn": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wypłacona kwota w groszach."
+          }
+        }
+      },
+      "InfoResponse": {
+        "type": "object",
+        "description": "Informacje o działającym API.",
+        "required": [
+          "name",
+          "version",
+          "currency",
+          "money_unit",
+          "endpoints"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Waluta systemu."
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Główne prefiksy endpointów."
+          },
+          "money_unit": {
+            "type": "string",
+            "description": "Jednostka kwot (`grosze`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Nazwa aplikacji."
+          },
+          "version": {
+            "type": "string",
+            "description": "Wersja backendu."
+          }
+        }
+      },
+      "JoinClass": {
+        "type": "object",
+        "description": "Dane dołączenia do klasy.",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "child": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewChildInput",
+                "description": "Dane nowego dziecka (jeśli nie podano `child_id`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "child_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator istniejącego dziecka."
+          },
+          "code": {
+            "type": "string",
+            "description": "Kod dostępu do klasy lub token zaproszenia."
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "description": "Odpowiedź logowania.",
+        "required": [
+          "user",
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token JWT."
+          },
+          "user": {
+            "$ref": "#/components/schemas/DBUser",
+            "description": "Dane użytkownika."
+          }
+        }
+      },
+      "LoginUser": {
+        "type": "object",
+        "description": "Dane logowania.",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Adres email."
+          },
+          "password": {
+            "type": "string",
+            "description": "Hasło."
+          }
+        }
+      },
+      "MessageBody": {
+        "type": "object",
+        "description": "Treść wiadomości.",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Treść wiadomości (maks. 4000 znaków)."
+          }
+        }
+      },
+      "NewChild": {
+        "type": "object",
+        "description": "Dane nowego dziecka.",
+        "required": [
+          "first_name",
+          "last_name",
+          "date_of_birth"
+        ],
+        "properties": {
+          "class_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcjonalny kod klasy lub token zaproszenia."
+          },
+          "date_of_birth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data urodzenia jako znacznik czasu Uniksa (sekundy)."
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Imię dziecka."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Nazwisko dziecka."
+          }
+        }
+      },
+      "NewChildInput": {
+        "type": "object",
+        "description": "Dane nowego dziecka.",
+        "required": [
+          "first_name",
+          "last_name",
+          "date_of_birth"
+        ],
+        "properties": {
+          "date_of_birth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data urodzenia jako znacznik czasu Uniksa (sekundy)."
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Imię dziecka."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Nazwisko dziecka."
+          }
+        }
+      },
+      "NewClass": {
+        "type": "object",
+        "description": "Dane nowej klasy.",
+        "required": [
+          "name",
+          "school_name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nazwa klasy, np. `3A` (2–64 znaki)."
+          },
+          "school_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Adres szkoły."
+          },
+          "school_city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Miejscowość szkoły."
+          },
+          "school_name": {
+            "type": "string",
+            "description": "Nazwa szkoły (2–128 znaków)."
+          }
+        }
+      },
+      "NewExternalAccount": {
+        "type": "object",
+        "description": "Dane nowego rachunku zewnętrznego.",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Nazwa rachunku."
+          }
+        }
+      },
+      "NewFundraiser": {
+        "type": "object",
+        "description": "Dane nowej zbiórki.",
+        "required": [
+          "class_id",
+          "title",
+          "goal",
+          "amount_per_child",
+          "starts_at",
+          "ends_at"
+        ],
+        "properties": {
+          "amount_per_child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota na dziecko w groszach."
+          },
+          "class_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator klasy."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcjonalny opis."
+          },
+          "ends_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data zakończenia (znacznik czasu Uniksa)."
+          },
+          "goal": {
+            "type": "string",
+            "description": "Cel zbiórki (2–512 znaków)."
+          },
+          "logo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Logo jako tekst Base64 (opcjonalnie)."
+          },
+          "starts_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data rozpoczęcia (znacznik czasu Uniksa)."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł zbiórki (2–128 znaków)."
+          }
+        }
+      },
+      "NewInvite": {
+        "type": "object",
+        "description": "Dane nowego zaproszenia.",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Adres email zapraszanego rodzica."
+          },
+          "expires_in_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Liczba dni ważności zaproszenia (1–365)."
+          }
+        }
+      },
+      "NewInvoice": {
+        "type": "object",
+        "description": "Dane nowej faktury.",
+        "required": [
+          "title",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach."
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Zawartość pliku jako tekst Base64."
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nazwa pliku załącznika."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł faktury."
+          }
+        }
+      },
+      "PayRequest": {
+        "type": "object",
+        "description": "Dane wpłaty na zbiórkę.",
+        "required": [
+          "child_id"
+        ],
+        "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "Kwota wpłaty w groszach (puste = dopłata pozostałej części)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator dziecka."
+          }
+        }
+      },
+      "PayResponse": {
+        "type": "object",
+        "description": "Potwierdzenie wpłaty na zbiórkę.",
+        "required": [
+          "payment",
+          "paid",
+          "amount_per_child"
+        ],
+        "properties": {
+          "amount_per_child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Wymagana kwota na dziecko w groszach."
+          },
+          "paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łączna kwota wpłacona za dziecko w groszach."
+          },
+          "payment": {
+            "$ref": "#/components/schemas/DBFundraiserPayment",
+            "description": "Zarejestrowana wpłata."
+          }
+        }
+      },
+      "PaymentView": {
+        "type": "object",
+        "description": "Wpłata wraz z nazwami uczestników.",
+        "required": [
+          "id",
+          "child_id",
+          "child_name",
+          "payer_id",
+          "payer_name",
+          "amount",
+          "refunded",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota wpłaty w groszach."
+          },
+          "child_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator dziecka."
+          },
+          "child_name": {
+            "type": "string",
+            "description": "Imię i nazwisko dziecka."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data wpłaty (znacznik czasu Uniksa)."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator wpłaty."
+          },
+          "payer_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator rodzica wpłacającego."
+          },
+          "payer_name": {
+            "type": "string",
+            "description": "Imię i nazwisko wpłacającego."
+          },
+          "refunded": {
+            "type": "boolean",
+            "description": "Czy wpłata została zwrócona."
+          }
+        }
+      },
+      "ReadRequest": {
+        "type": "object",
+        "description": "Dane oznaczenia wiadomości jako przeczytane.",
+        "properties": {
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator rozmówcy (puste = wszystkie rozmowy)."
+          }
+        }
+      },
+      "RegisterResponse": {
+        "type": "object",
+        "description": "Odpowiedź rejestracji.",
+        "required": [
+          "user",
+          "token"
+        ],
+        "properties": {
+          "invited_class": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Identyfikator klasy, do której przypisano konto przez zaproszenie."
+          },
+          "token": {
+            "type": "string",
+            "description": "Token JWT."
+          },
+          "user": {
+            "$ref": "#/components/schemas/DBUser",
+            "description": "Utworzone konto użytkownika."
+          }
+        }
+      },
+      "RegisterUser": {
+        "type": "object",
+        "description": "Dane rejestracji.",
+        "required": [
+          "first_name",
+          "last_name",
+          "email",
+          "password",
+          "date_of_birth"
+        ],
+        "properties": {
+          "date_of_birth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Data urodzenia jako znacznik czasu Uniksa (sekundy)."
+          },
+          "email": {
+            "type": "string",
+            "description": "Adres email."
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Imię."
+          },
+          "invite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opcjonalny token zaproszenia do klasy."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Nazwisko."
+          },
+          "password": {
+            "type": "string",
+            "description": "Hasło."
+          }
+        }
+      },
+      "SetRole": {
+        "type": "object",
+        "description": "Nowa rola użytkownika.",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "Rola: `parent`, `child`, `treasurer` lub `admin`."
+          }
+        }
+      },
+      "SystemReport": {
+        "type": "object",
+        "description": "Zbiorczy raport systemu (administrator).",
+        "required": [
+          "users_count",
+          "children_count",
+          "classes_count",
+          "fundraisers_count",
+          "total_paid",
+          "total_expected",
+          "total_balance",
+          "classes"
+        ],
+        "properties": {
+          "children_count": {
+            "type": "integer",
+            "description": "Liczba dzieci.",
+            "minimum": 0
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassReport"
+            },
+            "description": "Raporty poszczególnych klas."
+          },
+          "classes_count": {
+            "type": "integer",
+            "description": "Liczba klas.",
+            "minimum": 0
+          },
+          "fundraisers_count": {
+            "type": "integer",
+            "description": "Liczba zbiórek.",
+            "minimum": 0
+          },
+          "total_balance": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łączne saldo kont zbiórek w groszach."
+          },
+          "total_expected": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie oczekiwana kwota w groszach."
+          },
+          "total_paid": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Łącznie wpłacona kwota w groszach."
+          },
+          "users_count": {
+            "type": "integer",
+            "description": "Liczba użytkowników.",
+            "minimum": 0
+          }
+        }
+      },
+      "TransferRequest": {
+        "type": "object",
+        "description": "Dane przelewu.",
+        "required": [
+          "from_iban",
+          "amount",
+          "title"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota przelewu w groszach."
+          },
+          "from_iban": {
+            "type": "string",
+            "description": "IBAN rachunku źródłowego."
+          },
+          "title": {
+            "type": "string",
+            "description": "Tytuł przelewu."
+          },
+          "to_iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IBAN rachunku docelowego (puste = wypłata poza system)."
+          }
+        }
+      },
+      "TransferResponse": {
+        "type": "object",
+        "description": "Potwierdzenie wykonania przelewu.",
+        "required": [
+          "transfer_id",
+          "from_iban",
+          "to_iban",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota przelewu w groszach."
+          },
+          "from_iban": {
+            "type": "string",
+            "description": "IBAN rachunku źródłowego."
+          },
+          "to_iban": {
+            "type": "string",
+            "description": "IBAN rachunku docelowego."
+          },
+          "transfer_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identyfikator przelewu."
+          }
+        }
+      },
+      "UpdateChild": {
+        "type": "object",
+        "description": "Dane edycji dziecka.",
+        "properties": {
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar jako tekst Base64."
+          },
+          "date_of_birth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nowa data urodzenia (znacznik czasu Uniksa)."
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe imię."
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe nazwisko."
+          }
+        }
+      },
+      "UpdateClass": {
+        "type": "object",
+        "description": "Dane do zmiany nazwy klasy.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowa nazwa klasy."
+          }
+        }
+      },
+      "UpdateFundraiser": {
+        "type": "object",
+        "description": "Dane edycji zbiórki.",
+        "properties": {
+          "amount_per_child": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "Nowa kwota na dziecko w groszach."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowy opis."
+          },
+          "ends_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nowa data zakończenia (znacznik czasu Uniksa)."
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowy cel."
+          },
+          "logo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe logo jako tekst Base64."
+          },
+          "starts_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nowa data rozpoczęcia (znacznik czasu Uniksa)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowy tytuł."
+          }
+        }
+      },
+      "UpdateProfile": {
+        "type": "object",
+        "description": "Dane edycji profilu.",
+        "properties": {
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar jako tekst Base64."
+          },
+          "date_of_birth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Nowa data urodzenia (znacznik czasu Uniksa)."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowy adres email."
+          },
+          "first_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe imię."
+          },
+          "last_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe nazwisko."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nowe hasło."
+          }
+        }
+      },
+      "WalletHistory": {
+        "type": "object",
+        "description": "Historia portfela (konta osobistego).",
+        "required": [
+          "account",
+          "entries"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/DBAccount",
+            "description": "Konto osobiste użytkownika."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DBWalletEntry"
+            },
+            "description": "Operacje na koncie, od najnowszych."
+          }
+        }
+      },
+      "WithdrawRequest": {
+        "type": "object",
+        "description": "Dane wypłaty ze zbiórki.",
+        "required": [
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Kwota w groszach."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tytuł przelewu."
+          },
+          "to_iban": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IBAN konta docelowego (puste = konto osobiste Skarbnika)."
+          }
+        }
+      },
+      "i64": {
+        "type": "integer",
+        "format": "int64"
+      }
+    },
+    "securitySchemes": {
+      "bearer_auth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token JWT zwracany przez `POST /user` oraz `POST /user/login`."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "System",
+      "description": "Informacje o API"
+    },
+    {
+      "name": "Użytkownicy",
+      "description": "Rejestracja, logowanie, profil i zarządzanie dziećmi"
+    },
+    {
+      "name": "Klasy",
+      "description": "Klasy, kody dostępu, zaproszenia i przypisywanie dzieci"
+    },
+    {
+      "name": "Zbiórki",
+      "description": "Tworzenie i prowadzenie zbiórek, wpłaty, wypłaty i faktury"
+    },
+    {
+      "name": "Rachunki",
+      "description": "Wirtualne konta bankowe, przelewy i wpłaty"
+    },
+    {
+      "name": "Raporty",
+      "description": "Raporty finansowe zbiórki, dziecka i klasy"
+    },
+    {
+      "name": "Czat",
+      "description": "Czat klasowy oraz wiadomości prywatne"
+    },
+    {
+      "name": "Administracja",
+      "description": "Panel administratora systemu"
+    }
+  ]
+}

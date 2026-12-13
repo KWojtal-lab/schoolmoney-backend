@@ -1,0 +1,9 @@
+[package]
+name = "schoolmoney-auth"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
+serde.workspace = true
+schoolmoney-db.workspace = true
